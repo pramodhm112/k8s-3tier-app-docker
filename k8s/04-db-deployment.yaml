@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+    tier: database
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: taskmanager
+      tier: database
+  strategy:
+    type: Recreate           # Only 1 pod should mount the PVC at a time
+  template:
+    metadata:
+      labels:
+        app: taskmanager
+        tier: database
+    spec:
+      containers:
+        - name: postgres
+          image: DOCKERHUB_USER/taskmanager-database:v1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: postgres-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "taskuser", "-d", "taskdb"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "taskuser", "-d", "taskdb"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+              subPath: pgdata
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: postgres-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  namespace: taskmanager
+spec:
+  type: ClusterIP
+  selector:
+    app: taskmanager
+    tier: database
+  ports:
+    - port: 5432
+      targetPort: 5432
